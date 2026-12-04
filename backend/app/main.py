@@ -62,8 +62,13 @@ _frontend_origins = [
     for origin in os.getenv("FRONTEND_ORIGINS", "").split(",")
     if origin.strip()
 ]
-if not _frontend_origins and os.getenv("APP_ENV", "production").lower() != "production":
-    _frontend_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+if not _frontend_origins:
+    if os.getenv("APP_ENV", "production").lower() == "production":
+        _frontend_origins = [
+            "https://alma-an-ai-powered-multi-agent-life-guardian-system-on1lhdmc7.vercel.app"
+        ]
+    else:
+        _frontend_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
 
 app.add_middleware(
     CORSMiddleware,
