@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from app.models.mental_health import JournalEntry
 import logging
 from app.core.exceptions import MentalHealthAgentError
+from app.services.persistence import save_mood_record
 
 # Initialize logger
 logger = logging.getLogger(__name__)
@@ -77,17 +78,10 @@ def save_journal(db: Session, user_id: int, journal_text: str, llm_response: str
         JournalEntry: Newly created journal entry
     """
     try:
-        new_entry = JournalEntry(
-            user_id=user_id,
-            journal_text=journal_text,
-            llm_response=llm_response,
-            language=language,
-            date_created=datetime.utcnow()
+        new_entry = save_mood_record(
+            db, user_id=user_id, journal_text=journal_text,
+            llm_output=llm_response, language=language,
         )
-
-        db.add(new_entry)
-        db.commit()
-        db.refresh(new_entry)
 
         logger.info(f"Journal entry saved | user_id={user_id} | entry_id={new_entry.id}")
         return new_entry
@@ -128,15 +122,7 @@ def update_journal(
     if not entry:
         raise MentalHealthAgentError(f"Journal entry with id={journal_id} not found")
 
-    # 2️⃣ Update fields
-    entry.journal_text = journal_text
-    entry.llm_response = llm_response
-    entry.language = language
-    entry.updated_at = datetime.utcnow()  # assuming your model has updated_at
-
-    # 3️⃣ Commit changes
-    db.add(entry)
-    db.commit()
-    db.refresh(entry)
-
-    return entry
+    return save_mood_record(
+        db, user_id=entry.user_id, journal_text=journal_text,
+        llm_output=llm_response, language=language, journal_id=entry.id,
+    )

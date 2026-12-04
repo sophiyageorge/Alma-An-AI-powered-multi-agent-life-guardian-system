@@ -14,10 +14,10 @@ from app.llm.llm_client import llm
 from app.core.logging_config import setup_logger
 from app.services.send_whatsapp_message import send_whatsapp_message
 from app.crud.weekly_meal_plan import (
-    update_grocery_list,
     get_meal_plan_by_id,
     WeeklyMealPlan,
 )
+from app.services.persistence import PersistenceFailure, save_grocery_list as persist_grocery_list
 
 logger = setup_logger(__name__)
 
@@ -85,12 +85,11 @@ def save_grocery_list(
     Save grocery list into DB.
     """
     try:
-        update_grocery_list(
+        persist_grocery_list(
             db=db,
             meal_plan_id=meal_plan_id,
-            grocery_list=grocery_list,
+            llm_output=grocery_list,
             shop_number=shop_number,
-           
         )
         logger.info("Grocery list saved for plan_id=%s", meal_plan_id)
         return True

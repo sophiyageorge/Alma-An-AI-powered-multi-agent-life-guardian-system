@@ -102,7 +102,7 @@ async def transcribe_and_process_audio(
         logger.error(f"Validation error: {exc}")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail=str(exc)
+            detail="The audio could not be processed. Please try a different recording."
         )
 
     except Exception as exc:

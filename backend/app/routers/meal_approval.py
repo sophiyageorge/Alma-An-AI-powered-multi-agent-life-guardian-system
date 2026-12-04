@@ -42,7 +42,12 @@ def approve_meal_plan_endpoint(
         )
 
         # ✅ Approve meal plan via CRUD
-        meal_plan = crud_approve_meal_plan(db, meal_plan_id, shop_number)
+        meal_plan = crud_approve_meal_plan(
+            db,
+            meal_plan_id,
+            shop_number,
+            user_id=current_user.user_id,
+        )
         if not meal_plan:
             logger.warning(
                 "Meal plan not found for approval | plan_id=%s | user_id=%s",
@@ -85,7 +90,7 @@ def approve_meal_plan_endpoint(
 
     except NutritionAgentError as e:
         logger.exception("Failed to approve meal plan | plan_id=%s | user_id=%s", meal_plan_id, current_user.user_id)
-        raise HTTPException(status_code=500, detail=str(e))
+        raise HTTPException(status_code=502, detail="Meal approval is temporarily unavailable. Please try again.") from e
     except Exception as e:
         logger.exception("Unexpected error during meal plan approval | plan_id=%s | user_id=%s", meal_plan_id, current_user.user_id)
         raise HTTPException(status_code=500, detail="Internal server error")

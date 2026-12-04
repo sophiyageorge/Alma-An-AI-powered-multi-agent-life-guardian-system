@@ -20,7 +20,8 @@ from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import SQLAlchemyError
 
-from app.models.weekly_meal_plan import WeeklyMealPlan
+from app.models.weekly_meal_plan import Meal, MealItem, WeeklyMealPlan
+from app.services.persistence import save_nutrition_plan
 from app.core.logging_config import setup_logger
 from app.core.exceptions import NutritionAgentError
 
@@ -62,19 +63,10 @@ def create_weekly_meal_plan(
     try:
         logger.info(f"Creating weekly meal plan | user_id={user_id}")
 
-        meal_plan = WeeklyMealPlan(
-            user_id=user_id,
-            calories=calories,
-            diet=diet,
-            region=region,
-            goal=goal,
-            restrictions=restrictions,
-            meal_plan_text=meal_plan_text
+        meal_plan = save_nutrition_plan(
+            db, user_id=user_id, calories=calories, diet=diet, region=region,
+            goal=goal, restrictions=restrictions, llm_output=meal_plan_text,
         )
-
-        db.add(meal_plan)
-        db.commit()
-        db.refresh(meal_plan)
 
         # Log creation
         meal_plan.log_creation()
@@ -217,17 +209,11 @@ def get_current_week_meal_plan(
         # Calculate start and end of current week (Monday → Sunday)
         # ---------------------------------------------------------
 
-        today = datetime.utcnow()
-
+        today = datetime.utcnow().date()
         start_of_week = today - timedelta(days=today.weekday())
-        start_of_week = start_of_week.replace(
-            hour=0, minute=0, second=0, microsecond=0
-        )
-
-        end_of_week = start_of_week + timedelta(days=7)
 
         logger.debug(
-            f"Week range | start={start_of_week} | end={end_of_week}"
+            f"Week start | start={start_of_week}"
         )
 
         # ---------------------------------------------------------
@@ -238,8 +224,7 @@ def get_current_week_meal_plan(
             db.query(WeeklyMealPlan)
             .filter(
                 WeeklyMealPlan.user_id == user_id,
-                WeeklyMealPlan.created_at >= start_of_week,
-                WeeklyMealPlan.created_at < end_of_week
+                WeeklyMealPlan.week_start == start_of_week,
             )
             .order_by(WeeklyMealPlan.created_at.desc())
             .first()
@@ -278,7 +263,8 @@ logger = setup_logger(__name__)
 def approve_meal_plan(
     db: Session,
     meal_plan_id: int,
-    shop_number: Optional[str] = None
+    shop_number: Optional[str] = None,
+    user_id: Optional[int] = None,
 ) -> Optional[WeeklyMealPlan]:
     """
     Approve a weekly meal plan and optionally set the grocery shop number.
@@ -294,7 +280,10 @@ def approve_meal_plan(
     try:
         logger.info("Approving meal plan | plan_id=%s", meal_plan_id)
 
-        meal_plan = db.query(WeeklyMealPlan).filter(WeeklyMealPlan.id == meal_plan_id).first()
+        query = db.query(WeeklyMealPlan).filter(WeeklyMealPlan.id == meal_plan_id)
+        if user_id is not None:
+            query = query.filter(WeeklyMealPlan.user_id == user_id)
+        meal_plan = query.first()
         if not meal_plan:
             logger.warning("Meal plan not found | plan_id=%s", meal_plan_id)
             return None

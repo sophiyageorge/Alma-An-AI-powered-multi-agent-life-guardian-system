@@ -1,157 +1,25 @@
-"""
-User Profile Model
-------------------
-
-Stores user dietary preferences and nutrition settings used
-by the Nutrition Agent to generate personalized meal plans.
-
-This table contains:
-• User nutrition preferences
-• Dietary restrictions
-• Calorie goals
-• Regional food preferences
-"""
-
-from sqlalchemy import Column, Integer, String, JSON, DateTime
+from sqlalchemy import Column, DateTime, ForeignKey, Integer, String, Text
+from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
+from sqlalchemy.types import JSON
 
 from app.database import Base
-from app.core.logging_config import setup_logger
-
-
-# Initialize logger
-logger = setup_logger(__name__)
 
 
 class UserProfile(Base):
-    """
-    SQLAlchemy model representing a user's nutrition profile.
-    """
-
     __tablename__ = "user_profiles"
 
-    # ---------------------------------------------------------
-    # Primary Identifier
-    # ---------------------------------------------------------
-
-    id = Column(Integer, primary_key=True, autoincrement=True)
-
-    # ---------------------------------------------------------
-    # User Reference
-    # ---------------------------------------------------------
-
-    user_id = Column(Integer, unique=True, index=True, nullable=False)
-    """
-    Unique identifier for the user.
-    One profile per user.
-    """
-
+    id = Column(Integer, primary_key=True)
+    user_id = Column(Integer, ForeignKey("users.user_id", ondelete="CASCADE"), nullable=False, unique=True, index=True)
     phone_number = Column(String(20), nullable=True)
-    """User's phone number (optional).
-    """
+    calories = Column(Integer, default=1800, nullable=False)
+    diet = Column(String(50), default="vegetarian", nullable=False)
+    goal = Column(String(50), default="weight loss", nullable=False)
+    region = Column(String(50), default="Kerala", nullable=False)
+    meal_type = Column(String(50), default="home food", nullable=False)
+    restrictions = Column(JSON, default=list, nullable=False)
+    preparation_instructions = Column(Text, default="", nullable=False)
+    created_at = Column(DateTime(timezone=True), server_default=func.now(), nullable=False)
+    updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now(), nullable=False)
 
-    # ---------------------------------------------------------
-    # Nutrition Preferences
-    # ---------------------------------------------------------
-
-    calories = Column(Integer, default=1800)
-    """
-    Target daily calorie intake used for meal planning.
-    """
-
-    diet = Column(String(50), default="vegetarian")
-    """
-    Preferred diet type.
-
-    Examples:
-    - vegetarian
-    - vegan
-    - keto
-    - balanced
-    """
-
-    goal = Column(String(50), default="weight loss")
-    """
-    Health goal for nutrition planning.
-
-    Examples:
-    - weight loss
-    - muscle gain
-    - maintenance
-    """
-
-    region = Column(String(50), default="Kerala")
-    """
-    Regional cuisine preference used by the Nutrition Agent.
-    """
-
-    meal_type = Column(String(50), default="home food")
-    """
-    Type of meal preference.
-
-    Examples:
-    - home food
-    - restaurant style
-    - quick meals
-    """
-
-    restrictions = Column(JSON, default=list)
-    """
-    Dietary restrictions stored as JSON list.
-
-    Example:
-    ["gluten free", "no dairy"]
-    """
-
-    # ---------------------------------------------------------
-    # Metadata
-    # ---------------------------------------------------------
-
-    created_at = Column(
-        DateTime(timezone=True),
-        server_default=func.now(),
-        index=True
-    )
-    """
-    Timestamp when the profile was created.
-    """
-
-    # ---------------------------------------------------------
-    # Debug Representation
-    # ---------------------------------------------------------
-
-    def __repr__(self):
-        """
-        Developer-friendly representation for debugging.
-        """
-        return (
-            f"<UserProfile("
-            f"user_id={self.user_id}, "
-            f"diet={self.diet}, "
-            f"goal={self.goal}, "
-            f"region={self.region})>"
-        )
-
-    # ---------------------------------------------------------
-    # Logging Helpers
-    # ---------------------------------------------------------
-
-    def log_creation(self):
-        """
-        Log creation of a new user profile.
-        """
-        logger.info(
-            f"User profile created | "
-            f"user_id={self.user_id} | "
-            f"diet={self.diet} | "
-            f"goal={self.goal}"
-        )
-
-    def log_update(self):
-        """
-        Log profile updates.
-        """
-        logger.info(
-            f"User profile updated | "
-            f"user_id={self.user_id}"
-        )
+    user = relationship("User", back_populates="profile")

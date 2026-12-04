@@ -1,6 +1,7 @@
 from datetime import datetime, timedelta
 from sqlalchemy.orm import Session
-from app.models.exercise import ExerciseRecommendation
+from app.models.exercise import ExerciseRecommendation, Workout
+from app.services.persistence import save_exercise_plan
 import json
 import logging
 
@@ -41,19 +42,9 @@ def save_exercise_entry(
         ExerciseRecommendation: The newly created DB entry
     """
     try:
-        entry = ExerciseRecommendation(
-            user_id=user_id,
-            health_metric_id=health_metric_id,  # can be None
-            llm_response=llm_response,
-            intensity=recommendation.get("intensity"),
-            plan=json.dumps(recommendation.get("plan", [])),
-            warnings=json.dumps(recommendation.get("warnings", [])),
-            recovery_advice=recommendation.get("recovery_advice"),
-            created_at=datetime.utcnow()
+        entry = save_exercise_plan(
+            db, user_id=user_id, llm_output=recommendation, health_metric_id=health_metric_id
         )
-        db.add(entry)
-        db.commit()
-        db.refresh(entry)
 
         logger.info(
             f"Exercise entry saved | user_id={user_id} | "
@@ -127,17 +118,10 @@ def update_exercise_entry(
         if not entry:
             raise ValueError(f"Exercise entry with id={entry_id} not found")
 
-        # Update fields
-        entry.llm_response = llm_response
-        entry.intensity = recommendation.get("intensity")
-        entry.plan = json.dumps(recommendation.get("plan", []))
-        entry.warnings = json.dumps(recommendation.get("warnings", []))
-        entry.recovery_advice = recommendation.get("recovery_advice")
-        entry.health_metric_id = health_metric_id
-        entry.created_at = datetime.utcnow()
-
-        db.commit()
-        db.refresh(entry)
+        entry = save_exercise_plan(
+            db, user_id=entry.user_id, llm_output=recommendation,
+            health_metric_id=health_metric_id, existing_plan_id=entry.id,
+        )
 
         logger.info(
             f"Exercise entry updated | entry_id={entry.id} | "
@@ -149,3 +133,4 @@ def update_exercise_entry(
         db.rollback()
         logger.exception(f"Failed to update exercise entry | entry_id={entry_id}")
         raise e
+

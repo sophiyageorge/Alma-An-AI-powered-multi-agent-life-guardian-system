@@ -11,6 +11,7 @@ class UserProfileCreate(BaseModel):
     region: str = "Kerala"
     restrictions: List[str] = Field(default_factory=list)
     meal_type: str = "home food"
+    preparation_instructions: str = ""
 
 
 class UserProfileUpdate(BaseModel):
@@ -20,6 +21,7 @@ class UserProfileUpdate(BaseModel):
     region: str | None = None
     restrictions: List[str] | None = None
     meal_type: str | None = None
+    preparation_instructions: str | None = Field(default=None, max_length=2000)
     
 
 
@@ -32,6 +34,7 @@ class UserProfileResponse(BaseModel):
     region: str
     restrictions: List[str]
     meal_type: str
+    preparation_instructions: str = ""
     created_at: datetime
 
     class Config:

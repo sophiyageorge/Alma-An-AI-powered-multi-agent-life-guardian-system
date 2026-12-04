@@ -1,12 +1,11 @@
 import { API_ENDPOINTS, 
-  AUTH_API, 
   HEALTH_API,
    MEAL_APPROVAL_API,
     EXERCISE_API,
     JOURNAL_API,
     PROFILE_API
    } from "../api/endpoints";
-   import toast from "react-hot-toast";
+import { jsonRequest } from "./http";
 
 
 export const getAuthHeaders = () => {
@@ -51,9 +50,7 @@ export const getAuthHeadersform = () => {
 
 
 export const authenticateUser = async (mode, payload) => {
-  const endpoint =
-    mode === "signin" ? AUTH_API.LOGIN : AUTH_API.REGISTER;
-
+  const endpoint = mode === "signin" ? "/users/login" : "/users/register";
   const body =
     mode === "signin"
       ? JSON.stringify({
@@ -69,17 +66,20 @@ export const authenticateUser = async (mode, payload) => {
           phone:payload.phone
         });
 
-  const response = await fetch(endpoint, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: body,
-  });
-
-  const data = await response.json();
-
-  return { response, data };
+  try {
+    const data = await jsonRequest(endpoint, {
+      method: "POST",
+      body,
+      timeoutMs: 120_000,
+      redirectOnUnauthorized: false,
+    });
+    return { response: { ok: true, status: 200 }, data };
+  } catch (error) {
+    return {
+      response: { ok: false, status: error.status || 0 },
+      data: { detail: error.message || "Unable to reach Alma. Please retry." },
+    };
+  }
 };
 
 

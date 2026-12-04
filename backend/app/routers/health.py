@@ -7,12 +7,11 @@ These endpoints are used by wearable integrations,
 manual user input, and AI health agents.
 """
 
-from fastapi import APIRouter, Depends, HTTPException,BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from typing import List
 from sqlalchemy import func
 from datetime import datetime, timedelta
-from app.agents.exercise.agent import exercise_agent
 from app.orchestrator.state import OrchestratorState
 from app.crud.user_profile import get_profile
 
@@ -50,97 +49,47 @@ router = APIRouter(
 
 
 def run_orchestrator(user_id: int):
-    """
-    Run the orchestrator workflow for a given user.
+    """Build and invoke the wellness graph using the user's saved profile."""
+    db = SessionLocal()
+    try:
+        profile = get_profile(db, user_id)
+        if not profile:
+            raise HTTPException(status_code=404, detail="User profile not found")
 
-    Args:
-        user_id (int): ID of the authenticated user.
-        db (Session): Database session.
-
-    Raises:
-        HTTPException: If orchestrator execution fails.
-    """
-
-    db = SessionLocal()   # ✅ create new DB session
-
-    # ---------------------------------------------------------
-    # Fetch User Profile
-    # ---------------------------------------------------------
-
-    profile = get_profile(db,user_id)
-
-    logger.info(f"Profile fetched for user_id={user_id}")
-
-    # ---------------------------------------------------------
-    # Build User Profile State
-    # ---------------------------------------------------------
-
-    if profile:
         user_profile = {
-                "user_id": user_id,
-                "calories": profile.calories,
-                "diet": profile.diet,
-                "goal": profile.goal,
-                "region": profile.region,
-                "restrictions": profile.restrictions or [],
-                "meal_type": profile.meal_type
-            }
-
-        logger.info(
-                f"Using stored profile for user_id={user_id}"
-            )
-
-            # ---------------------------------------------------------
-            # Initialize Orchestrator State
-            # ---------------------------------------------------------
-
+            "user_id": user_id,
+            "calories": profile.calories,
+            "diet": profile.diet,
+            "goal": profile.goal,
+            "region": profile.region,
+            "restrictions": profile.restrictions or [],
+            "meal_type": profile.meal_type,
+        }
         state: OrchestratorState = {
-                # "user_id": db_user.user_id,
-                "user_profile": user_profile,
-                "db": db,
-                "health_data": None,
-                "journal_text": None,
-                "meal_plan_approved": False,
-                "exercise_plan_approved": False,
-                "anomaly_detected": False,
-                "compliance_passed": True
-            }
-
-        logger.info(
-                f"Orchestrator state initialized for user_id={user_id}"
-            )
-
-        logger.info(f"Initial orchestrator state for user_id={user_id}: {state}")
-
-        # ---------------------------------------------------------
-        # Invoke LangGraph Orchestrator
-        # ---------------------------------------------------------
-
-        try:
-
-            logger.info(
-                    f"Invoking orchestrator graph for user_id={user_id}"
-                )
-            
-            # Build LangGraph orchestrator
-            graph = build_graph()
-
-            final_state = graph.invoke(state)
-
-            logger.info(
-                    f"Orchestrator completed successfully for user_id={user_id}"
-                )
-
-                
-        
-        except Exception as e:
-
-            logger.exception("Orchestrator failed", extra={"user_id": user_id})
-
-            raise HTTPException(
-                    status_code=500,
-                    detail="Failed to initialize wellness workflow"
-                )
+            "user_profile": user_profile,
+            "db": db,
+            "health_data": None,
+            "journal_text": None,
+            "meal_plan_approved": False,
+            "exercise_plan_approved": False,
+            "anomaly_detected": False,
+            "compliance_passed": True,
+        }
+        logger.info("Invoking orchestrator graph for user_id=%s", user_id)
+        graph = build_graph()
+        final_state = graph.invoke(state)
+        logger.info("Orchestrator completed successfully for user_id=%s", user_id)
+        return final_state
+    except HTTPException:
+        raise
+    except Exception as e:
+        logger.exception("Orchestrator failed", extra={"user_id": user_id})
+        raise HTTPException(
+            status_code=500,
+            detail="Failed to initialize wellness workflow"
+        ) from e
+    finally:
+        db.close()
 
 # ---------------------------------------------------------
 # Create Health Metric
@@ -152,7 +101,6 @@ def run_orchestrator(user_id: int):
     summary="Create health metrics entry"
 )
 def create_metric(
-    background_tasks: BackgroundTasks,
     data: HealthMetricsCreate,
     db: Session = Depends(get_db),
     current_user: User = Depends(get_current_user)
@@ -164,51 +112,14 @@ def create_metric(
     print("inside health post",user_id)
     metric = create_health_metric(db, data,user_id)
 
-    # Convert SQLAlchemy model to dict
-    metrics_dict = {
-        "id":metric.id,
-        "heart_rate": metric.heart_rate,
-        "bp_systolic": metric.bp_systolic,
-        "bp_diastolic": metric.bp_diastolic,
-        "sp02": metric.spo2,
-       
-        # add any other fields your prompt expects
-    }
-
-    # Build minimal state just for exercise agent
-    profile = get_profile(db, user_id)
-    state: OrchestratorState = {
-        "user_profile": {
-            "user_id": user_id,
-            "calories": profile.calories,
-            "diet": profile.diet,
-            "goal": profile.goal,
-            "region": profile.region,
-            "restrictions": profile.restrictions or [],
-            "meal_type": profile.meal_type
-        },
-        "db": db,
-        "health_data": metrics_dict,
-    }
-
     try:
-        # Invoke only the exercise agent
-        updated_state = exercise_agent(state)
+        # A saved reading triggers the complete health → emergency → wellness graph.
+        run_orchestrator(user_id)
+    except HTTPException:
+        # The reading has already been saved; retain the normal create response
+        # if downstream AI generation is temporarily unavailable.
+        logger.exception("Orchestrator failed after saving health metric | user_id=%s", user_id)
 
-        # Save updated state in memory or orchestrator store if you have one
-        orchestrator_store[user_id] = updated_state
-
-    except Exception as e:
-        print("Exercise Agent failed:", e)
-        # Decide whether to fail request or ignore
-        # pass
-
-   
-        # ---------------------------------------------------------
-    # Add orchestrator workflow as background task
-    # ---------------------------------------------------------
-
-    background_tasks.add_task(run_orchestrator,user_id)
    
     # -----------------------------
     # 4️⃣ Return saved metric
@@ -232,7 +143,8 @@ def create_metric(
 )
 def get_metric(
     metric_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Retrieve a single health metric entry.
@@ -245,6 +157,8 @@ def get_metric(
             status_code=404,
             detail="Health metric not found"
         )
+    if metric.user_id != current_user.user_id:
+        raise HTTPException(status_code=404, detail="Health metric not found")
 
     return metric
 
@@ -260,13 +174,16 @@ def get_metric(
 )
 def get_today_metrics(
     user_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Retrieve today's health metrics for a user.
     Used by the Health Agent.
     """
 
+    if user_id != current_user.user_id:
+        raise HTTPException(status_code=404, detail="Health metrics not found")
     metrics = get_today_health_metrics(db, user_id)
 
     if metrics is None:
@@ -290,12 +207,15 @@ def get_today_metrics(
 def get_health_history(
     user_id: int,
     limit: int = 50,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Retrieve historical health metrics for a user.
     """
 
+    if user_id != current_user.user_id:
+        raise HTTPException(status_code=404, detail="Health history not found")
     history = get_user_health_history(db, user_id, limit)
 
     return history
@@ -313,12 +233,16 @@ def get_health_history(
 def update_metric(
     metric_id: int,
     data: HealthMetricsUpdate,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Update an existing health metric entry.
     """
 
+    existing = get_health_metric_by_id(db, metric_id)
+    if not existing or existing.user_id != current_user.user_id:
+        raise HTTPException(status_code=404, detail="Health metric not found")
     metric = update_health_metric(db, metric_id, data)
 
     if not metric:
@@ -340,12 +264,16 @@ def update_metric(
 )
 def delete_metric(
     metric_id: int,
-    db: Session = Depends(get_db)
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
 ):
     """
     Delete a health metric entry.
     """
 
+    existing = get_health_metric_by_id(db, metric_id)
+    if not existing or existing.user_id != current_user.user_id:
+        raise HTTPException(status_code=404, detail="Health metric not found")
     success = delete_health_metric(db, metric_id)
 
     if not success:
@@ -366,10 +294,16 @@ def delete_metric(
 # router = APIRouter()
 
 @router.get("/health/last-week")
-def get_last_week_health(user_id: int, db: Session = Depends(get_db)):
+def get_last_week_health(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
     Returns health metrics for the last 7 days.
     """
+    if user_id != current_user.user_id:
+        raise HTTPException(status_code=404, detail="Health history not found")
     start_date = datetime.utcnow() - timedelta(days=7)
 
     # Current date
@@ -403,10 +337,16 @@ def get_last_week_health(user_id: int, db: Session = Depends(get_db)):
     return result
 
 @router.get("/health/last-month")
-def get_last_month_health(user_id: int, db: Session = Depends(get_db)):
+def get_last_month_health(
+    user_id: int,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
     """
     Returns health metrics for the last 30 days.
     """
+    if user_id != current_user.user_id:
+        raise HTTPException(status_code=404, detail="Health history not found")
     start_date = datetime.utcnow() - timedelta(days=30)
 
     rows = db.query(HealthMetrics).filter(

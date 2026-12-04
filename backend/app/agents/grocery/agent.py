@@ -3,7 +3,8 @@ from sqlalchemy.orm import Session
 from app.llm.llm_client import llm
 from app.core.logging_config import setup_logger
 from app.services.send_whatsapp_message import send_whatsapp_message
-from app.crud.weekly_meal_plan import update_grocery_list, get_meal_plan_by_id, WeeklyMealPlan
+from app.crud.weekly_meal_plan import get_meal_plan_by_id, WeeklyMealPlan
+from app.services.persistence import save_grocery_list
 
 logger = setup_logger(__name__)
 
@@ -73,12 +74,11 @@ Meal Plan:
 
     # Update DB
     try:
-        update_grocery_list(
+        save_grocery_list(
             db=db,
             meal_plan_id=meal_plan_id,
-            grocery_list=grocery_items,
+            llm_output=grocery_items,
             shop_number=shop_number,
-            mark_approved=True,
         )
         logger.info("Grocery list saved to DB for plan_id=%s", meal_plan_id)
     except Exception:

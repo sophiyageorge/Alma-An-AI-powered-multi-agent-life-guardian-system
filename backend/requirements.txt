@@ -1,6 +1,7 @@
 fastapi
 uvicorn
 SQLAlchemy
+alembic
 pydantic
 python-jose
 passlib[bcrypt]

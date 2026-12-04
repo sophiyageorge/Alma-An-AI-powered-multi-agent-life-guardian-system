@@ -1,13 +1,11 @@
 """
 User Authentication Router
 --------------------------
-Handles:
-- User registration
-- User login
-- Initializing orchestrator workflow after login
+Handles user registration and login. Wellness generation is intentionally
+explicit so authentication never incurs agent/LLM costs.
 """
 
-from fastapi import APIRouter, Depends, HTTPException, status, BackgroundTasks
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 # Schemas
@@ -18,6 +16,7 @@ from app.schemas.user_profile import UserProfileCreate
 from app.crud import user as crud_user
 from app.crud import user_profile as crud_profile
 from app.crud.user_profile import get_profile
+from app.services.onboarding import seed_starter_data
 
 # Database
 from app.database import get_db
@@ -190,6 +189,15 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
         f"Default profile created for user_id={new_user.user_id}"
     )
 
+    # Seed clearly-labelled starter records. The real orchestrator replaces
+    # these as the user supplies profile, health, and journal information.
+    try:
+        seed_starter_data(db, new_user.user_id)
+    except Exception:
+        # Registration remains available even if a deployment has not yet run
+        # the normalized persistence migration.
+        logger.exception("Unable to create starter data | user_id=%s", new_user.user_id)
+
     return new_user
 
 
@@ -198,9 +206,9 @@ def register(user: UserCreate, db: Session = Depends(get_db)):
 # ---------------------------------------------------------
 
 @router.post("/login", response_model=Token)
-def login(user: UserLogin,background_tasks: BackgroundTasks, db: Session = Depends(get_db)):
+def login(user: UserLogin, db: Session = Depends(get_db)):
     """
-    Authenticate user and trigger orchestrator workflow.
+    Authenticate a user without implicitly generating wellness content.
     """ 
 
     logger.info(f"Login attempt for email: {user.email}")
@@ -229,12 +237,6 @@ def login(user: UserLogin,background_tasks: BackgroundTasks, db: Session = Depen
     access_token = create_access_token({"sub": str(db_user.user_id)})
 
     logger.info(f"Access token generated for user_id={db_user.user_id}")
-
-    # ---------------------------------------------------------
-    # Add orchestrator workflow as background task
-    # ---------------------------------------------------------
-
-    background_tasks.add_task(run_orchestrator, db_user.user_id)
 
     # ---------------------------------------------------------
     # Return JWT Token

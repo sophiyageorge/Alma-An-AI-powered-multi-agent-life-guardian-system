@@ -1,7 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
 from app.dependencies import get_current_user, get_db
-from app.crud.weekly_meal_plan import get_current_week_meal_plan
 from app.models.weekly_meal_plan import WeeklyMealPlan
 from app.core.logging_config import setup_logger
 
@@ -33,8 +32,15 @@ def generate_grocery_list(
     logger.info("Starting grocery list generation | meal_plan_id=%s | user_id=%s", meal_plan_id, user_id)
 
     try:
-        # 1️⃣ Fetch meal plan using CRUD
-        meal_plan: WeeklyMealPlan = get_current_week_meal_plan(db, meal_plan_id, user_id)
+        # Look up by both identifiers so a caller cannot read another user's plan.
+        meal_plan: WeeklyMealPlan | None = (
+            db.query(WeeklyMealPlan)
+            .filter(
+                WeeklyMealPlan.id == meal_plan_id,
+                WeeklyMealPlan.user_id == user_id,
+            )
+            .first()
+        )
 
         # 2️⃣ Validate meal plan
         if not meal_plan:

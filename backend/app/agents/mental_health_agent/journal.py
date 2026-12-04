@@ -4,6 +4,7 @@ Journal Service: Handles audio -> STT -> LLM -> DB -> state updates
 
 from io import BytesIO
 from datetime import datetime, timedelta
+from functools import lru_cache
 import os
 
 from loguru import logger
@@ -11,13 +12,20 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.mental_health import JournalEntry
-from app.crud.mental_health import get_today_journal, save_journal, update_journal
+from app.crud.mental_health import get_today_journal
+from app.services.persistence import save_mood_record
 from app.agents.mental_health_agent.prompt import build_mental_health_prompt
 from app.llm.llm_client import llm
 from app.orchestrator.state import OrchestratorState
 from app.core.exceptions import MentalHealthAgentError
 from app.agents.mental_health_agent.stt.speech_to_text import SpeechToTextEngine
 from app.agents.mental_health_agent.stt.config import STTConfig
+
+
+@lru_cache(maxsize=2)
+def _get_speech_engine(model_size: str) -> SpeechToTextEngine:
+    """Load each Whisper model once instead of reloading it for every recording."""
+    return SpeechToTextEngine(config=STTConfig(model_size=model_size, device="cpu"))
 
 
 def process_audio_journal(
@@ -58,8 +66,7 @@ def process_audio_journal(
         # -------------------------------
         # Initialize STT engine
         # -------------------------------
-        stt_config = STTConfig(model_size=stt_model_size, device="cpu")
-        stt_engine = SpeechToTextEngine(config=stt_config)
+        stt_engine = _get_speech_engine(stt_model_size)
 
         # Convert audio bytes into a temporary file-like object
         temp_file = f"temp_audio_{user_id}.mp4"
@@ -94,25 +101,18 @@ def process_audio_journal(
         if today_entry:
             # Update existing entry using CRUD
             logger.info("Updating existing journal entry | journal_id=%s", today_entry.id)
-            updated_entry = update_journal(
-                db=db,
-                journal_id=today_entry.id,
-                journal_text=journal_text,
-                llm_response= llm_response_json,
-                language=language
-              
+            updated_entry = save_mood_record(
+                db=db, user_id=user_id, journal_id=today_entry.id,
+                journal_text=journal_text, llm_output=llm_response_json,
+                language=language, duration=duration,
             )
             journal_entry = updated_entry
         else:
             # Create a new journal entry via CRUD
             logger.info("Creating new journal entry for user_id=%s", user_id)
-            journal_entry = save_journal(
-                db=db,
-                user_id=user_id,
-                journal_text=journal_text,
-                llm_response=llm_response_json,
-                language=language
-                # duration=duration
+            journal_entry = save_mood_record(
+                db=db, user_id=user_id, journal_text=journal_text,
+                llm_output=llm_response_json, language=language, duration=duration,
             )
 
         # -------------------------------

@@ -270,7 +270,7 @@ export default function LandingPage() {
   const [vis,setVis]=useState({});
   const refs=useRef({});
   const [isAuthOpen, setIsAuthOpen] = useState(false);
-   const [isAuthenticated, setIsAuthenticated] = useState(false);
+   const [, setIsAuthenticated] = useState(false);
 
   useEffect(()=>{
     const iv=setInterval(()=>setBpm(p=>Math.max(70,Math.min(96,p+Math.floor(Math.random()*5)-2))),1800);

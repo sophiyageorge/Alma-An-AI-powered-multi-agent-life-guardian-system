@@ -65,7 +65,7 @@ def create_user(db: Session, user) -> User:
         # Pre-hash with SHA-256
         sha256_pw = hashlib.sha256(user.password.encode()).digest()
         # bcrypt hash
-        hashed_password = bcrypt.hashpw(sha256_pw, bcrypt.gensalt())
+        hashed_password = bcrypt.hashpw(sha256_pw, bcrypt.gensalt()).decode("utf-8")
 
         db_user = User(
             name=user.name,
@@ -92,7 +92,7 @@ def create_user(db: Session, user) -> User:
 # --------------------------
 # Verify Password
 # --------------------------
-def verify_password(plain_password: str, hashed_password: bytes) -> bool:
+def verify_password(plain_password: str, hashed_password: bytes | str) -> bool:
     """
     Verify a plaintext password against the stored hash.
 
@@ -104,7 +104,13 @@ def verify_password(plain_password: str, hashed_password: bytes) -> bool:
         bool: True if password matches, else False
     """
     sha256_pw = hashlib.sha256(plain_password.encode()).digest()
-    result = bcrypt.checkpw(sha256_pw, hashed_password)
+    if isinstance(hashed_password, str) and hashed_password.startswith("\\x"):
+        # Legacy PostgreSQL rows created while bytes were assigned to a text
+        # column are returned in PostgreSQL's bytea hex representation.
+        password_hash_bytes = bytes.fromhex(hashed_password[2:])
+    else:
+        password_hash_bytes = hashed_password.encode("utf-8") if isinstance(hashed_password, str) else hashed_password
+    result = bcrypt.checkpw(sha256_pw, password_hash_bytes)
 
     if result:
         logger.info("Password verification successful")

@@ -2,9 +2,9 @@ import json
 import re
 from app.llm.llm_client import llm
 from app.agents.exercise.prompt import build_exercise_prompt
-from app.crud.exercise import save_exercise_entry, update_exercise_entry, get_today_exercise_entry
+from app.crud.exercise import get_today_exercise_entry
+from app.services.persistence import save_exercise_plan
 from app.core.logging_config import setup_logger
-from app.core.exceptions import ExerciseAgentError
 
 logger = setup_logger(__name__)
 
@@ -18,12 +18,13 @@ def _parse_llm_json(response: str) -> dict:
 
         # 2. Parse the string into a dict
         data = json.loads(cleaned)
+        if not isinstance(data, dict):
+            raise ValueError("Exercise response must be an object")
         return data
 
-    except Exception as e:
-        logger.warning(f"Failed to parse LLM JSON: {e}")
-        # If parsing fails, we return the fallback
-        return _fallback_plan()
+    except (TypeError, ValueError, json.JSONDecodeError) as error:
+        logger.warning("Rejected malformed exercise LLM JSON error_type=%s", type(error).__name__)
+        raise ValueError("Invalid exercise response") from error
 
 def _fallback_plan() -> dict:
     return {
@@ -36,6 +37,7 @@ def _fallback_plan() -> dict:
     }
 
 def recommend_exercise(user_id: int, metrics: dict | None, db) -> dict:
+    today_entry = get_today_exercise_entry(db, user_id)
     try:
         logger.info(f"Starting exercise recommendation for user {user_id}")
 
@@ -51,30 +53,16 @@ def recommend_exercise(user_id: int, metrics: dict | None, db) -> dict:
         # 4. Parse the response for logic, but keep the raw text for DB
         recommendation = _parse_llm_json(llm_text)
 
-        # 5. Check if today's entry exists
-        today_entry = get_today_exercise_entry(db, user_id)
-        
-        # 6. Prepare data for DB (Ensure raw response is a clean string)
+        # 5. Prepare validated data for persistence.
         clean_llm_string = llm_text.strip()
 
-        if today_entry:
-            logger.info(f"Updating existing exercise entry | id={today_entry.id}")
-            entry = update_exercise_entry(
-                db=db,
-                entry_id=today_entry.id,
-                llm_response=clean_llm_string, # Save as string
-                recommendation=recommendation,  # CRUD handles dict->JSON if configured
-                health_metric_id=metrics.get("id") if metrics else None
-            )
-        else:
-            logger.info(f"Saving new exercise entry for user {user_id}")
-            entry = save_exercise_entry(
-                db=db,
-                user_id=user_id,
-                llm_response=clean_llm_string, # Save as string
-                recommendation=recommendation,
-                health_metric_id=metrics.get("id") if metrics else None
-            )
+        entry = save_exercise_plan(
+            db=db,
+            user_id=user_id,
+            llm_output=recommendation,
+            health_metric_id=metrics.get("id") if metrics else None,
+            existing_plan_id=today_entry.id if today_entry else None,
+        )
 
         # 7. Return structured dictionary
         return {
@@ -87,9 +75,21 @@ def recommend_exercise(user_id: int, metrics: dict | None, db) -> dict:
             "date_created": entry.created_at,
         }
 
-    except Exception as e:
-        logger.exception(f"Exercise recommendation failed for user_id={user_id}")
-        raise ExerciseAgentError(str(e)) from e
+    except Exception:
+        logger.exception("Exercise generation failed; retaining stored plan when available | user_id=%s", user_id)
+        if today_entry:
+            recommendation = today_entry.recommendation or {}
+            return {
+                "id": today_entry.id,
+                "intensity": today_entry.intensity,
+                "plan": recommendation.get("plan", []),
+                "warnings": recommendation.get("warnings", []),
+                "recovery_advice": today_entry.recovery_advice,
+                "llm_response": None,
+                "date_created": today_entry.created_at,
+            }
+        # A transient safe result is deliberately not saved as an LLM plan.
+        return {"id": None, **_fallback_plan(), "llm_response": None, "date_created": None}
 
 # """
 # Exercise Recommendation Service

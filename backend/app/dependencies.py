@@ -19,10 +19,7 @@ def get_current_user(token: str = Depends(security), db: Session = Depends(get_d
             detail="Invalid authentication credentials"
         )
     user_id = payload.get("sub")
-    print(f"Decoded token payload: {payload}")
-    print(f"Extracted user_id: {user_id}")
     user = db.query(User).filter(User.user_id == user_id).first()
-    print("Current User:", user)
     if user is None:
         raise HTTPException(status_code=404, detail="User not found")
     return user

@@ -13,6 +13,7 @@ from app.agents.mental_health_agent.prompt import build_mental_health_prompt
 from app.core.logging_config import setup_logger
 from app.core.exceptions import MentalHealthAgentError
 from app.crud.mental_health import get_today_journal, save_journal
+from app.services.persistence import save_mood_record
 
 logger = setup_logger(__name__)
 
@@ -74,7 +75,9 @@ def mental_health_agent(state: OrchestratorState) -> OrchestratorState:
         # -------------------------------
         # Save journal entry via CRUD
         # -------------------------------
-        journal = save_journal(db, user_id, journal_text, llm_response)
+        journal = save_mood_record(
+            db, user_id=user_id, journal_text=journal_text, llm_output=llm_response,
+        )
 
         if not journal:
             logger.error("Failed to save journal entry for user_id=%s", user_id)

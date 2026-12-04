@@ -14,6 +14,7 @@ from app.core.exceptions import NutritionAgentError
 from app.crud import weekly_meal_plan as meal_crud
 from app.agents.nutrition.nutrition_plan import generate_nutrition_plan
 from app.orchestrator.store import orchestrator_store
+from app.services.persistence import save_nutrition_plan
 
 logger = setup_logger(__name__)
 
@@ -62,10 +63,10 @@ def nutrition_agent(state: OrchestratorState) -> OrchestratorState:
             # Generate new weekly plan using LLM
             # -------------------------------
             logger.info("No plan found for current week, generating new plan for user_id=%s", user_id)
-            new_plan_text = generate_nutrition_plan(user_profile)
+            new_plan_text = generate_nutrition_plan(user_profile, db=state.get("db"))
 
             # Save new plan via CRUD
-            plan = meal_crud.create_weekly_meal_plan(
+            plan = save_nutrition_plan(
                 db=db,
                 user_id=user_id,
                 calories=user_profile.get("calories"),
@@ -73,7 +74,7 @@ def nutrition_agent(state: OrchestratorState) -> OrchestratorState:
                 region=user_profile.get("region"),
                 goal=user_profile.get("goal"),
                 restrictions=user_profile.get("restrictions"),
-                meal_plan_text=new_plan_text
+                llm_output=new_plan_text,
             )
 
             logger.info("New nutrition plan saved to database | plan_id=%s", plan.id)

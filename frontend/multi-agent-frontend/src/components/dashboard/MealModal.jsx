@@ -1,22 +1,14 @@
 import { createPortal } from "react-dom";
-import { motion, AnimatePresence } from "framer-motion";
 
 export default function MealModal({ selectedMeal, onClose }) {
   if (!selectedMeal) return null;
 
   return createPortal(
-    <AnimatePresence>
-      <motion.div
+    <div
         className="fixed inset-0 z-[9999] flex items-center justify-center bg-black/70 p-4"
-        initial={{ opacity: 0 }}
-        animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
       >
-        <motion.div
+        <div
           className="bg-gray-900 text-white border border-gray-700 rounded-2xl p-6 max-w-2xl w-full relative overflow-y-auto max-h-[90vh] shadow-2xl"
-          initial={{ scale: 0.9 }}
-          animate={{ scale: 1 }}
-          exit={{ scale: 0.9 }}
         >
           {/* Close Button */}
           <button
@@ -67,9 +59,8 @@ export default function MealModal({ selectedMeal, onClose }) {
                 ))}
             </div>
             )}
-        </motion.div>
-      </motion.div>
-    </AnimatePresence>,
+        </div>
+      </div>,
     document.body
   );
 }

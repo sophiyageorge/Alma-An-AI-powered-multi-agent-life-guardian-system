@@ -33,15 +33,8 @@ const AuthModel = ({ isOpen, onClose, setIsAuthenticated }) => {
     });
 
     if (!response.ok) {
-      // alert(JSON.stringify(data, null, 2));
-      if (!response.ok) {
-  const errorData = await response.json();
-  console.error("API Error:", errorData);
-  toast.error(`Error: ${response.status}`);
-  return;
-}
-
-
+      console.error("API Error:", data);
+      toast.error(data?.detail || `Request failed (${response.status}).`);
       return;
     }
 

@@ -17,3 +17,5 @@ venv/
 
 # Database
 *.db
+*.dump
+*.backup

@@ -1,9 +1,8 @@
 import { useState } from "react";
-import { HealthDailyUpdate } from "../../services/api";
+import { saveHealthMetrics } from "../../services/healthApi";
 import toast from "react-hot-toast";
 
 // // ── config ────────────────────────────────────────────────────────────────────
-// const API_BASE_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 
 const METRICS = [
   {
@@ -179,7 +178,7 @@ function MetricCard({ metric, value, onChange }) {
 }
 
 // ── main component ────────────────────────────────────────────────────────────
-export default function HealthDailyUpdateForm({ userId, onSuccess }) {
+export default function HealthDailyUpdateForm({ onSuccess }) {
   const [form, setForm] = useState({
     heart_rate: "",
     spo2: "",
@@ -215,13 +214,11 @@ export default function HealthDailyUpdateForm({ userId, onSuccess }) {
       ? new Date(form.timestamp).toISOString()
       : new Date().toISOString(),
   };
-  console.log(payload)
   try {
-    const result = await HealthDailyUpdate(payload);
+    const result = await saveHealthMetrics(payload);
 
     setSuccess(true);
-    toast.success("Health Data Added")
-    window.location.href="/home"
+    toast.success("Health data added");
     onSuccess?.(result);
   } catch (err) {
     setError(err.message || "Failed to save. Please try again.");

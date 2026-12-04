@@ -16,6 +16,8 @@ from app.schemas.health import (
 )
 
 from app.core.logging_config import setup_logger
+from app.schemas.agent_outputs import HealthMetricOutput
+from app.services.persistence import save_health_metric
 
 logger = setup_logger(__name__)
 
@@ -29,21 +31,16 @@ def create_health_metric(db: Session, data: HealthMetricsCreate,user_id:int):
     Insert a new health metrics entry.
     """
 
-    metric = HealthMetrics(
-
-        user_id=user_id,
-        heart_rate=data.heart_rate,
-        spo2=data.spo2,
-        bp_systolic=data.bp_systolic,
-        bp_diastolic=data.bp_diastolic,
-        timestamp=datetime.utcnow()
-        
-       
-    )
-
-    db.add(metric)
-    db.commit()
-    db.refresh(metric)
+    recorded_at = data.timestamp or datetime.utcnow()
+    units = {
+        "heart_rate": "bpm", "spo2": "percent",
+        "bp_systolic": "mmHg", "bp_diastolic": "mmHg",
+    }
+    metrics = [
+        HealthMetricOutput(metric_type=name, value=value, unit=units[name], recorded_at=recorded_at)
+        for name, value in data.model_dump(exclude={"timestamp"}, exclude_none=True).items()
+    ]
+    metric = save_health_metric(db, user_id=user_id, metrics=metrics)
 
     logger.info(
         f"Health metric created | user_id={metric.user_id} | "
