@@ -33,7 +33,8 @@ def _normalize_database_url(database_url: str) -> str:
 
 def get_database_url() -> str:
     """Read the environment-specific URL without embedding credentials in code."""
-    if os.getenv("APP_ENV", "development").lower() == "test":
+    app_env = os.getenv("APP_ENV", "production").lower()
+    if app_env == "test":
         url = os.getenv("TEST_DATABASE_URL") or os.getenv("DATABASE_URL")
         variable = "TEST_DATABASE_URL or DATABASE_URL"
     else:
@@ -41,7 +42,10 @@ def get_database_url() -> str:
         variable = "DATABASE_URL"
     if not url:
         raise RuntimeError(f"{variable} must be configured")
-    return _normalize_database_url(url)
+    normalized_url = _normalize_database_url(url)
+    if app_env not in {"development", "test"} and make_url(normalized_url).get_backend_name() != "postgresql":
+        raise RuntimeError("Production must use PostgreSQL; configure DATABASE_URL for Supabase/PostgreSQL.")
+    return normalized_url
 
 
 def _engine_options(database_url: str) -> dict:
