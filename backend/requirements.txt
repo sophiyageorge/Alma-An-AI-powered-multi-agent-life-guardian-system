@@ -20,5 +20,6 @@ websockets
 textblob
 twilio
 faster-whisper
+av>=11,<19
 loguru
 tiktoken
