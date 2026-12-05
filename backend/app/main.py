@@ -62,13 +62,19 @@ _frontend_origins = [
     for origin in os.getenv("FRONTEND_ORIGINS", "").split(",")
     if origin.strip()
 ]
-if not _frontend_origins:
-    if os.getenv("APP_ENV", "production").lower() == "production":
-        _frontend_origins = [
-            "https://alma-an-ai-powered-multi-agent-life-guardian-system-on1lhdmc7.vercel.app"
-        ]
-    else:
-        _frontend_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+if os.getenv("APP_ENV", "production").lower() == "production":
+    _default_frontend_origins = [
+        "https://alma-an-ai-powered-multi-agent-life.vercel.app",
+        "https://alma-an-ai-powered-multi-age-git-63263c-sophiyaegeorges-projects.vercel.app",
+        "https://alma-an-ai-powered-multi-agent-life-guardian-system-rcl0uwz6n.vercel.app",
+        "https://alma-an-ai-powered-multi-agent-life-guardian-system-on1lhdmc7.vercel.app",
+    ]
+else:
+    _default_frontend_origins = ["http://localhost:5173", "http://127.0.0.1:5173"]
+
+# Keep the known production origins available even when Render also supplies
+# FRONTEND_ORIGINS; this avoids an environment override dropping a live Vercel URL.
+_frontend_origins = list(dict.fromkeys([*_frontend_origins, *_default_frontend_origins]))
 
 app.add_middleware(
     CORSMiddleware,
