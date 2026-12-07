@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Activity, Brain, Dumbbell, Utensils } from "lucide-react";
 import AuthModel from "./components/auth/AuthModel";
+import almaLogo from "./assets/alma.jpg";
 import "./LandingPage.css";
 
 const features = [
@@ -20,15 +21,18 @@ export default function LandingPage() {
 
       <header className="landing-header">
         <a className="landing-brand" href="/" aria-label="Alma home">
-          <span className="landing-brand-mark" aria-hidden="true">a</span>
-          <span>alma</span>
+          <img className="landing-brand-logo" src={almaLogo} alt="" />
+          <span>Alma</span>
         </a>
       </header>
 
       <section className="landing-hero" aria-labelledby="landing-title">
         <div className="landing-copy">
           <p className="landing-eyebrow">Everyday wellness, made personal</p>
-          <h1 id="landing-title">A little more clarity for your wellbeing.</h1>
+          <h1 id="landing-title">
+            A little more clarity
+            <span>for your wellbeing.</span>
+          </h1>
           <p className="landing-description">
             Keep health readings, meal plans, movement, and daily reflections in one calm,
             personal space.
