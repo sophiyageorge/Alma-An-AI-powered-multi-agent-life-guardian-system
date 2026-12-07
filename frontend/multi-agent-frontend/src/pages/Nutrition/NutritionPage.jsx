@@ -30,26 +30,47 @@ export default function NutritionPage() {
     });
   }, [data?.week_start]);
 
+  const mealDates = useMemo(
+    () => new Set(data?.meals?.map((meal) => meal.meal_date) ?? []),
+    [data?.meals],
+  );
+  const fallbackDay = days.find((day) => day.date.getDay() === new Date().getDay() && mealDates.has(day.key));
+  const firstDayWithMeals = days.find((day) => mealDates.has(day.key));
+  const preferredDate = data?.is_current_week === false
+    ? fallbackDay?.key ?? firstDayWithMeals?.key ?? days[0]?.key
+    : days.find((day) => day.key === data?.today)?.key
+      ?? days.find((day) => day.key === localDateKey(new Date()))?.key
+      ?? firstDayWithMeals?.key
+      ?? days[0]?.key;
+  const visibleSelectedDate = days.some((day) => day.key === selectedDate) ? selectedDate : preferredDate;
+
   useEffect(() => {
     if (days.some((day) => day.key === selectedDate)) return;
-    const today = data?.today;
-    setSelectedDate(days.find((day) => day.key === today)?.key ?? days[0]?.key ?? localDateKey(new Date()));
-  }, [data?.today, days, selectedDate]);
+    if (preferredDate) setSelectedDate(preferredDate);
+  }, [days, preferredDate, selectedDate]);
 
-  const selectedDay = days.find((day) => day.key === selectedDate);
-  const selectedMeals = data?.meals?.filter((meal) => meal.meal_date === selectedDate) ?? [];
+  const selectedDay = days.find((day) => day.key === visibleSelectedDate);
+  const selectedMeals = data?.meals?.filter((meal) => meal.meal_date === visibleSelectedDate) ?? [];
 
   return (
     <>
-      <SectionTitle title="Weekly meal plan" description="Choose a day to view its meals. Today is selected by default." />
+      <SectionTitle
+        title="Weekly meal plan"
+        description={data?.is_current_week === false
+          ? "This week's plan is still being prepared. Showing your latest saved plan for now."
+          : "Choose a day to view its meals. Today is selected by default."}
+      />
       <PageState loading={loading} error={error} hasData={Boolean(data?.meals?.length)} isRefreshing={isRefreshing} onRetry={reload} empty={!data?.meals?.length} emptyTitle="No nutrition plan saved yet" emptyDescription="Alma has no confirmed meals for this week. This is a placeholder state, not a meal plan.">
+        {data?.is_current_week === false && <div className="mb-5 rounded-xl border border-cyan-300/20 bg-cyan-400/5 p-4 text-sm text-cyan-100" role="status">
+          Showing the most recent saved meal plan from the week of {dateFromKey(data.week_start).toLocaleDateString(undefined, { month: "long", day: "numeric" })}. This page will switch to the current week's plan when it becomes available.
+        </div>}
         <div className="mb-6 rounded-2xl border border-amber-500/20 bg-gradient-to-r from-amber-500/10 to-orange-500/10 p-5">
           <span className="text-sm text-amber-200">Daily target · {selectedDay?.date.toLocaleDateString(undefined, { weekday: "long", month: "short", day: "numeric" }) ?? "Selected day"}</span>
           <p className="text-3xl font-bold text-white">{data?.daily_calorie_target ?? "--"} <span className="text-base font-normal">kcal</span></p>
         </div>
-        <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" role="group" aria-label="Choose a day in this week's meal plan">
+        <div className="mb-6 grid grid-cols-2 gap-2 sm:grid-cols-4 lg:grid-cols-7" role="group" aria-label="Choose a day in the meal plan">
           {days.map(({ key, date }) => {
-            const isToday = key === (data?.today ?? localDateKey(new Date()));
+            const isToday = data?.is_current_week !== false && key === (data?.today ?? localDateKey(new Date()));
             const isSelected = key === selectedDate;
             return (
               <button
